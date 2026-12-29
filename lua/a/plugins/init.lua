@@ -3,8 +3,27 @@ return {
     "nvim-lua/popup.nvim",
     {
         "nvim-treesitter/nvim-treesitter",
-        lazy=false,
-        build=":TSUpdate"
+        lazy = false,
+        build = ":TSUpdate",
+        init = function()
+            vim.api.nvim_create_autocmd("User", {
+                pattern = "TSUpdate",
+                callback = function()
+                    require("nvim-treesitter.parsers").blood = {
+                        install_info = {
+                            url = "https://github.com/anomalyco/tree-sitter-blood",
+                        },
+                    }
+                end,
+            })
+        end,
+        config = function()
+            require("nvim-treesitter").setup({})
+            require("nvim-treesitter").install({
+                "astro", "blood", "css", "html", "javascript", "json",
+                "markdown", "markdown_inline", "svelte", "tsx", "typescript",
+            })
+        end,
     },
 
     "neovim/nvim-lspconfig",
@@ -113,5 +132,13 @@ return {
         event = "VeryLazy",
         version = "2.*",
         opts = {},
+    },
+    {
+        "anomalyco/blood",
+        lazy = false,
+        config = function(plugin)
+            vim.opt.rtp:append(plugin.dir .. "/editors/nvim")
+            vim.cmd("runtime! ftdetect/blood.lua")
+        end,
     }
 }

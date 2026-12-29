@@ -9,6 +9,11 @@ local M = {
     config = function() -- {{{
         local cmp = require "cmp"
         cmp.setup({
+            snippet = {
+                expand = function(args)
+                    vim.snippet.expand(args.body)
+                end,
+            },
             mapping = {
                 ["<Tab>"] = function(fallback)
                     if cmp.visible() then

@@ -3,6 +3,7 @@ return {
     'nvim-lua/popup.nvim',
     {
         'nvim-treesitter/nvim-treesitter',
+        branch = 'master',
         lazy=false,
         build=':TSUpdate'
     },
@@ -34,11 +35,6 @@ return {
         end
     },
     'lervag/vimtex',
-    {
-         "folke/trouble.nvim",
-         dependencies = { "nvim-tree/nvim-web-devicons" },
-         opts = require("a.plugins.trouble")
-    },
     {
         'chomosuke/typst-preview.nvim',
         lazy = false, -- or ft = 'typst'

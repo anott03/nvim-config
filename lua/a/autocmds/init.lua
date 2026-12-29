@@ -27,3 +27,18 @@ vim.api.nvim_create_autocmd({"DiagnosticChanged", "BufEnter"}, {
         vim.o.rulerformat = formatstring
     end
 })
+
+vim.api.nvim_create_autocmd("FileType", {
+    callback = function(args)
+        pcall(vim.treesitter.start, args.buf)
+    end,
+})
+
+vim.api.nvim_create_autocmd("FileType", {
+    pattern = "blood",
+    callback = function()
+        vim.wo[0][0].foldmethod = "expr"
+        vim.wo[0][0].foldexpr = "v:lua.vim.treesitter.foldexpr()"
+        vim.wo[0][0].foldlevel = 99             -- open until you close them
+    end,
+})

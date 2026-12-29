@@ -6,10 +6,6 @@ local api = vim.api
 local fn = vim.fn
 local lsp = vim.lsp
 
-local nnoremap = function(lhs, rhs, opts)
-    vim.keymap.set('n', lhs, rhs, opts or { noremap = true })
-end
-
 local lsp_hover = function ()
     vim.lsp.buf.hover({ border="single" })
 end
@@ -18,49 +14,104 @@ local lsp_diagnostics = function ()
     vim.diagnostic.open_float({ border="single" })
 end
 
--- unmap K so that my custom mapping can take effect
 vim.api.nvim_create_autocmd('LspAttach', {
+    group = vim.api.nvim_create_augroup('LspKeymaps', { clear = true }),
     callback = function(args)
-        -- Unmap K
-        pcall(function () vim.keymap.del('n', 'K', { buffer = args.buf }) end)
+        local map = function(lhs, rhs)
+            vim.keymap.set('n', lhs, rhs, { buffer = args.buf, silent = true })
+        end
+
+        map("gd", vim.lsp.buf.definition)
+        map("gi", vim.lsp.buf.implementation)
+        map("K", lsp_hover)
+        map("<leader>K", lsp_diagnostics)
+        map("<leader>w", vim.diagnostic.setloclist)
+        map("<leader>rr", function() LSP_RENAME() end)
+        map("gr", function() require("trouble").toggle("lsp_references") end)
     end,
 })
 
-local on_attach = function()
-    nnoremap("gd", vim.lsp.buf.definition)
-    nnoremap("gi", vim.lsp.buf.implementation)
-    nnoremap("K", lsp_hover, { noremap=false, silent=true })
-    nnoremap("<leader>K", lsp_diagnostics)
-    nnoremap("<leader>w", vim.diagnostic.setloclist)
-    nnoremap("<leader>rr", LSP_RENAME)
+vim.diagnostic.config({
+    virtual_text = true,
+    signs = {
+        text = {
+            [vim.diagnostic.severity.ERROR] = " ",
+            [vim.diagnostic.severity.WARN] = " ",
+            [vim.diagnostic.severity.HINT] = " ",
+            [vim.diagnostic.severity.INFO] = " ",
+        },
+    },
+})
 
-    -- trouble.nvim
-    vim.keymap.set("n", "gr", function() require("trouble").toggle("lsp_references") end)
-
-    vim.diagnostic.config({
-        signs = true,
-        virtual_text = true,
-    })
-
-    local signs = { Error = " ", Warn = " ", Hint = " ", Info = " " }
-    for type, icon in pairs(signs) do
-        local hl = "DiagnosticSign" .. type
-        vim.fn.sign_define(hl, { text = icon, texthl = hl, numhl = hl })
-    end
-end
-
-vim.lsp.config("*", { on_attach = on_attach })
+vim.lsp.config("*", {
+    capabilities = require("cmp_nvim_lsp").default_capabilities(),
+})
 
 -- typescript {{{
+local astro_package = vim.fn.stdpath("data") .. "/mason/packages/astro-language-server/node_modules"
+local function typescript_sdk(root_dir)
+    local tsdk = require("lspconfig.util").get_typescript_server_path(root_dir)
+    if vim.fn.filereadable(tsdk .. "/typescript.js") == 1 then
+        return tsdk
+    end
+    return vim.fn.stdpath("data") .. "/typescript-sdk/node_modules/typescript/lib"
+end
+
+vim.lsp.config("ts_ls", {
+    before_init = function(_, config)
+        config.init_options.tsserver = { path = typescript_sdk(config.root_dir) .. "/tsserver.js" }
+    end,
+    init_options = {
+        plugins = {
+            {
+                name = "@astrojs/ts-plugin",
+                location = astro_package .. "/@astrojs/ts-plugin",
+                languages = { "javascript", "typescript" },
+            },
+        },
+    },
+})
 vim.lsp.enable("ts_ls")
 -- }}}
 -- tailwind {{{
+vim.lsp.config("tailwindcss", {
+    root_dir = function(bufnr, on_dir)
+        local marker = vim.fs.find(function(name, path)
+            if name:match("^tailwind%.config%.[cm]?[jt]s$") then
+                return true
+            end
+            if name ~= "package.json" then
+                return false
+            end
+            local ok, package = pcall(function()
+                return vim.json.decode(table.concat(vim.fn.readfile(path .. "/" .. name), "\n"))
+            end)
+            if not ok or type(package) ~= "table" then
+                return false
+            end
+            return (package.dependencies or {}).tailwindcss ~= nil
+                or (package.devDependencies or {}).tailwindcss ~= nil
+        end, {
+            path = vim.fs.dirname(vim.api.nvim_buf_get_name(bufnr)),
+            upward = true,
+            type = "file",
+        })[1]
+        if marker then
+            on_dir(vim.fs.dirname(marker))
+        end
+    end,
+})
 vim.lsp.enable("tailwindcss")
 -- }}}
 -- svelte {{{
 vim.lsp.enable("svelte")
 -- }}}
 -- astro {{{
+vim.lsp.config("astro", {
+    before_init = function(_, config)
+        config.init_options.typescript.tsdk = typescript_sdk(config.root_dir)
+    end,
+})
 vim.lsp.enable("astro")
 -- }}}
 
@@ -70,8 +121,7 @@ vim.lsp.config("clangd", {
         "clangd",
         "--background-index",
         "--log=verbose"
-    },
-    on_attach = on_attach
+    }
 })
 vim.lsp.enable("clangd")
 -- }}}
@@ -80,9 +130,7 @@ vim.g.rustaceanvim = {
     -- Plugin configuration
     tools = { },
     -- LSP configuration
-    server = {
-        on_attach = on_attach
-    },
+    server = {},
 }
 -- }}}
 -- zig {{{
@@ -97,7 +145,6 @@ vim.lsp.enable("zls")
 -- golang {{{
 vim.lsp.config("gopls", {
     cmd = { "gopls", "serve" },
-    on_attach = on_attach,
     settings = {
         gopls = {
             analyses = {
@@ -116,8 +163,7 @@ vim.lsp.enable("gleam")
 
 -- ocaml {{{
 vim.lsp.config("ocamllsp", {
-    cmd={"/Users/amitavnott/.opam/default/bin/ocamllsp"},
-    on_attach = on_attach
+    cmd={"/Users/amitavnott/.opam/default/bin/ocamllsp"}
 })
 vim.lsp.enable("ocamllsp")
 
@@ -130,8 +176,7 @@ vim.lsp.enable("millet")
 -- }}}
 -- elixir {{{
 vim.lsp.config("elixirls", {
-    cmd = {"elixir-ls"},
-    on_attach=on_attach
+    cmd = {"elixir-ls"}
 });
 vim.lsp.enable("elixirls")
 -- }}}
@@ -140,13 +185,11 @@ vim.lsp.enable("erlangls")
 -- }}}
 -- haskell {{{
 vim.lsp.config("hls", {
-    filetypes = { 'haskell', 'lhaskell', 'cabal' },
-    on_attach = on_attach
+    filetypes = { 'haskell', 'lhaskell', 'cabal' }
 })
 vim.lsp.enable("hls")
 -- }}}
 -- scala {{{
-vim.lsp.config("metals", { on_attach=on_attach });
 vim.lsp.enable("metals")
 -- }}}
 
@@ -159,8 +202,6 @@ vim.lsp.enable("pylsp")
 -- }}}
 -- lua {{{
 vim.lsp.config("lua_ls", {
-    -- cmd = lspcontainers.command('sumneko_lua'),
-    on_attach = on_attach,
     settings = {
         Lua = {
             runtime = { version = 'LuaJIT' },
@@ -183,6 +224,21 @@ vim.lsp.enable("ltex")
 -- typst {{{
 vim.lsp.enable("tinymist")
 -- }}}
+
+vim.lsp.config("blood", {
+    cmd = { "blood", "lsp" },
+    filetypes = { "blood" },
+    root_dir = function(bufnr, on_dir)
+        local name = vim.api.nvim_buf_get_name(bufnr)
+        local root = vim.fs.root(name, "workspace.blood")
+            or vim.fs.root(name, "package.blood")
+            or vim.fs.root(name, ".git")
+        if root then
+            on_dir(root)
+        end
+    end,
+})
+vim.lsp.enable("blood")
 
 vim.cmd([[set completeopt=menuone,noinsert,noselect]])
 
